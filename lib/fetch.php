@@ -148,7 +148,7 @@ function performPinnedRequest($url, $target, $ip, $remaining, $maxBytes) {
     ]);
     $ok = curl_exec($ch);
     $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
+    unset($ch);
     if ($tooLarge) throw new RuntimeException('The response exceeded the analysis size limit.');
     if ($ok === false) throw new RuntimeException('Could not securely retrieve the website. Check its TLS certificate and availability.');
     return ['status' => $status, 'headers' => $headers, 'body' => $body];

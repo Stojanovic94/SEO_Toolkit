@@ -1,6 +1,11 @@
 <?php
 // Optional real-network checks: php tests/network-smoke.php
 require_once __DIR__ . '/../lib/fetch.php';
+error_reporting(E_ALL);
+set_error_handler(function ($severity, $message, $file, $line) {
+    if (!(error_reporting() & $severity)) return false;
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
 $response = secureFetch('https://example.com/');
 if ($response['status'] !== 200 || strpos(strtolower($response['body']), '<html') === false) {
     throw new RuntimeException('Public HTTPS fetch failed.');
