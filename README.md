@@ -1,303 +1,95 @@
-# SEO Toolkit - Advanced Website Analysis Tool
+# SEO Toolkit
 
-A comprehensive, professional-grade SEO analysis tool for web developers. Extract meta tags, analyze SEO health, generate actionable recommendations, and optimize your website for search engines with detailed insights.
+A PHP single-page website auditor for Vercel, with a vanilla JavaScript frontend.
 
-![SEO Score](https://img.shields.io/badge/Analysis%20Score-0--100-blue)
-![PHP Version](https://img.shields.io/badge/PHP-7.4%2B-777BB4)
-![License](https://img.shields.io/badge/License-MIT-green)
+## Features
 
-## 🎯 Features
+- On-page checks for titles, descriptions, headings, canonical URLs, viewport metadata, images, links, and JSON-LD.
+- Detailed findings with evidence and suggested fixes, including duplicate metadata and exact images missing alt attributes.
+- Googlebot indexing eligibility using the final HTTP status, robots/googlebot meta tags, X-Robots-Tag headers, canonical declarations, and robots.txt.
+- Editable, approximate search and Open Graph previews. Edits stay in the browser and do not change the audited website or exported results. Sharing images load only on request.
+- Separate on-page and social completeness scores, JSON export, clipboard actions, dark mode, and keyboard-accessible tabs.
 
-### Core Analysis Capabilities
-- **Comprehensive Meta Tag Extraction** - Captures all meta tags, Open Graph, Twitter Cards, and structured data
-- **SEO Health Scoring** - 0-100 point scoring system with detailed breakdown across 10 categories
-- **Intelligent Recommendations** - Priority-based actionable suggestions to improve SEO rankings
-- **Flexible URL Input** - Accepts domain-only input (e.g., `google.com`) or full URLs with automatic protocol handling
-- **Heading Structure Analysis** - Tracks H1-H6 tags with content extraction
-- **Mobile-Friendly Detection** - Validates viewport meta tags and responsive design markers
+## Run locally
 
-### Content Analysis
-- **Word Count Analysis** - Measures page content depth
-- **Image Optimization Audit** - Counts images with alt text and title attributes
-- **Link Analysis** - Distinguishes internal/external links and tracks nofollow attributes
-- **Structured Data Detection** - Identifies JSON-LD schema and microdata implementations
+Use PHP 8.2+ with **DOM**, **libxml**, and **cURL** enabled. cURL needs a valid CA trust store; do not disable certificate verification to work around certificate errors. mbstring is optional.
 
-### Technical SEO Checks
-- Charset and language attributes
-- Canonical URL presence
-- Robots meta tag verification
-- Meta refresh detection (bad practice warning)
-- Favicon detection
-- Mobile viewport validation
-- Social media optimization scoring
-
-### User Experience
-- 🌙 **Dark Mode** - Toggle with system preference detection and localStorage persistence
-- 📊 **5-Tab Interface** - Organized views: Overview, Meta Tags, Content, Technical, Raw Data
-- 📋 **Export Functionality** - Download complete analysis as JSON with timestamp
-- 📋 **Copy to Clipboard** - Quick copy URL or raw analysis data
-- 📱 **Responsive Design** - Seamless experience on desktop, tablet, and mobile
-- 🎨 **Professional UI** - Modern gradient design with smooth animations and transitions
-
-## 📋 Quick Start
-
-### Prerequisites
-- PHP 7.4 or higher
-- A web server (Apache, Nginx, or PHP built-in server)
-- Modern web browser (Chrome, Firefox, Safari, Edge)
-
-### Installation
-
-#### Option 1: Direct Server Upload
-1. Clone or download the repository:
-   ```bash
-   git clone https://github.com/Stojanovic94/SEO_Toolkit.git
-   cd SEO_Toolkit
-   ```
-
-2. Upload files to your web server:
-   - `index.php`
-   - `style.css`
-   - `script.js`
-
-3. Access via browser:
-   ```
-   https://yourdomain.com/seo_toolkit/
-   ```
-
-#### Option 2: Local Development with PHP Built-in Server
-```bash
-cd seo-toolkit
-php -S localhost:8000
+```sh
+php -S localhost:8000 tests/router.php
 ```
 
-Then open `http://localhost:8000` in your browser.
+Open http://localhost:8000. The development router serves the application and CSS/JavaScript while keeping library, template, and test files private.
 
-## 🚀 Usage
+The app can run locally, but analysis targets must be public websites. Localhost, private/reserved addresses, IPv6-only destinations, embedded credentials, and nonstandard ports are intentionally rejected.
 
-### Basic Analysis
-1. Enter a website URL in the search box
-2. Click "Analyze" button
-3. View comprehensive SEO report with recommendations
+## Vercel
 
-### URL Input Flexibility
-- **Domain only**: `google.com` → Automatically converts to `https://google.com`
-- **With protocol**: `https://example.com` → Analyzed as-is
-- **Localhost**: `localhost:8000` → Supported for local testing
+The existing `vercel.json` uses the community `vercel-php@0.9.0` runtime. It bundles `lib/**` and `templates/**` with `api/index.php`, serves frontend assets directly, and blocks public library, template, and test paths.
 
-### Interpreting Results
+Keep the project root as the Vercel root directory. No frontend build is required. Verify DOM and cURL availability in a preview deployment before promoting changes; the runtime version has been retained rather than upgraded in this change.
 
-#### SEO Health Score
-- **80-100**: ✓ Excellent SEO - Ready for search engine optimization
-- **60-79**: ✓ Good SEO - Some improvements recommended
-- **40-59**: ⚠ Average SEO - Multiple issues need attention
-- **0-39**: ✗ Needs Improvement - Critical issues present
+## Scoring
 
-#### Recommendations Priority Levels
-- 🔴 **Critical** - Essential for SEO and indexing
-- 🟠 **High** - Strongly impacts search rankings
-- 🔵 **Medium** - Improves user experience and metadata
-- 🟢 **Low** - Nice-to-have enhancements
+The page audit is a heuristic checklist, not a Google ranking score. Raw weights: title 15, description 15, H1 structure 10, canonical 10, viewport 10, syntactically valid JSON-LD 10, image alt coverage 5, checked indexing eligibility 5. The total is normalized to 100; images are excluded when none are present. Detected indexing/crawling restrictions or an unsuccessful or empty final response cap the score at 49.
 
-### Tab Guide
+Exports include raw category points. Open Graph and Twitter category details are social checks, excluded from the page total. Social completeness separately measures Open Graph title, description, image, and Twitter card presence. Charset, language, and favicon are reported without bonus points.
 
-| Tab | Content |
-|-----|---------|
-| **Overview** | Summary metrics, heading structure, link counts, canonical URL |
-| **Meta Tags** | Open Graph tags, Twitter Card meta, language, charset |
-| **Content** | Word count, image metrics with alt text percentage, H1 contents |
-| **Technical** | Technical checklist, structured data, favicon, mobile compatibility |
-| **Raw Data** | Complete JSON export of all analysis data |
+## Indexing eligibility
 
-## 📊 Analysis Metrics Explained
+| State | Meaning |
+| --- | --- |
+| Eligible | No blocking signals detected by the checks performed. |
+| Blocked | An unsuccessful or empty HTTP response, applicable noindex/none directive, or robots.txt crawl restriction was detected. A crawl restriction alone does not guarantee removal from search. |
+| Review | Canonical declarations point elsewhere, conflict, or are invalid. |
+| Unknown | robots.txt could not be checked. Detected restrictions still take precedence. |
 
-### Scoring Categories (100 Points Total)
-| Category | Points | Focus |
-|----------|--------|-------|
-| Title Tag | 15 | Presence and optimal length (30-60 chars) |
-| Meta Description | 15 | Presence and optimal length (120-160 chars) |
-| H1 Tags | 10 | Single H1 per page for semantic structure |
-| Open Graph Tags | 15 | Social media sharing optimization |
-| Twitter Card | 5 | Twitter-specific sharing metadata |
-| Canonical URL | 10 | Duplicate content prevention |
-| Viewport Meta | 10 | Mobile responsiveness |
-| Structured Data | 10 | Schema.org JSON-LD implementation |
-| Image Alt Text | 5 | Accessibility and image SEO |
-| Robots Meta | 5 | Crawling and indexing control |
-| **Bonus** | +6 | Charset, language, favicon |
+Missing robots meta tags allow indexing by default. Conflicting applicable directives are combined restrictively. robots.txt checks support Googlebot groups, wildcard fallback, merged groups, longest matching rules, Allow on ties, `*`, and `$`. HTTP 4xx robots responses except 429 are treated as no restrictions; unavailable/rate-limited responses remain unknown.
 
-## 🎨 Features Showcase
+## Fetching safeguards
 
-### Dark Mode
-Automatically detects system preference and allows manual toggle. Theme persists across sessions using localStorage.
+One page request captures headers and body. Each redirect is manually validated, resolved to public IPv4 addresses, and pinned through cURL while preserving hostname-based TLS verification. Proxy inheritance and automatic redirects are disabled. Only HTTP/HTTPS on standard ports are accepted.
 
-### Circular Progress Indicator
-Animated SVG visualization of SEO score with color gradient from blue to orange based on score percentage.
+Page requests have a 15-second shared transfer budget, up to five redirects, a 2 MiB decompressed body limit, and a 64 KiB per-hop header limit. The additional robots.txt request has a five-second budget and 500 KiB body limit. System DNS resolution may add latency.
 
-### Priority-Coded Recommendations
-Color-coded recommendation items with priority icons:
-- Critical issues in red
-- High priority in orange
-- Medium priority in blue
-- Low priority in green
+## Tests
 
-### JSON Export
-Complete analysis export includes:
-- All extracted meta tags
-- Scoring breakdown
-- Recommendations with priority levels
-- Technical validation results
-- Timestamp of analysis
+The test runners have no package dependencies and make no external requests.
 
-## 📁 Project Structure
-
-```
-seo-toolkit/
-├── index.php          # Main PHP application with backend analysis
-├── style.css          # Complete responsive styling system
-├── script.js          # Client-side interactivity
-└── README.md          # Documentation (this file)
+```sh
+php tests/run.php
+node tests/script.test.cjs
+node --check script.js
 ```
 
-### File Responsibilities
+Optional live fetch verification (contacts example.com and httpbingo.org, requires cURL and a working CA trust store):
 
-**index.php** (560+ lines)
-- `normalizeURL()` - URL validation and protocol handling
-- `fetchMetaTags()` - Core analysis engine with HTTP context and 40+ data points
-- `calculateSEOScore()` - Scoring algorithm with recommendations generation
-- HTML template with responsive layout
+```sh
+php tests/network-smoke.php
+```
 
-**style.css** (600+ lines)
-- CSS variable theming system
-- Dark mode implementation
-- Responsive grid layouts
-- Smooth animations and transitions
-- SVG animation for score indicator
-- Print-friendly styling
+PHP tests cover extraction, conflicting directives, robots rules, canonicals, scoring, Unicode, imported-content escaping, and URL/IP validation. JavaScript tests use a small DOM harness for initialization, unavailable storage, loading state, keyboard tabs, preview edits, and explicit image loading. These do not replace visual browser testing.
 
-**script.js** (150+ lines)
-- Dark mode toggle with system preference detection
-- Tab navigation system
-- Form submission handling
-- Clipboard operations
-- Toast notifications
-- JSON export functionality
+## Structure
 
-## 🔧 Technical Details
+```text
+api/index.php          Entry point and existing results template
+lib/fetch.php          URL validation, public IP checks, pinned HTTP fetching
+lib/analyzer.php       HTML extraction and scoring
+lib/audit.php          Robots rules, indexing eligibility, detailed findings
+templates/report.php  Evidence, findings, and preview interface
+script.js             Browser interactions
+style.css             Responsive light/dark styles
+tests/                Fixtures, PHP/JavaScript suites, local router
+vercel.json           Runtime, bundling, and routes
+```
 
-### Backend Architecture
-- **HTTP Context**: 15-second timeout with redirect following (max 5 redirects)
-- **SSL Handling**: Compatibility mode for diverse hosting environments
-- **DOM Parsing**: PHP DOMDocument for accurate HTML analysis
-- **Error Handling**: User-friendly error messages with status codes
-- **Data Output**: Structured array with 40+ analysis fields
+## Limitations
 
-### Frontend Architecture
-- **Vanilla JavaScript**: No dependencies for lightweight deployment
-- **Responsive Design**: CSS Grid and Flexbox for all screen sizes
-- **Accessibility**: Semantic HTML, ARIA labels, keyboard navigation
-- **Performance**: Minimal blocking operations, efficient DOM manipulation
+- Analyzes fetched HTML without executing JavaScript or inspecting rendered layout.
+- Does not crawl websites, test link destinations, check actual Google indexing, or measure performance.
+- JSON-LD checks validate JSON syntax/container shape, not schema correctness or rich result eligibility.
+- Length ranges are display guidelines; word count does not measure content quality.
+- Eligibility checks do not simulate every Google rule, detect soft 404s, or confirm Google's selected canonical. Verify actual indexing in Search Console.
+- There is no shared audit storage or rate limiter. Use deployment-level access/rate controls for heavy public traffic.
 
-### Security Considerations
-- Input validation on all URL submissions
-- HTML entity encoding for display output
-- Stream context for controlled HTTP access
-- No storage of sensitive user data
-
-## 🌐 Browser Compatibility
-
-| Browser | Support |
-|---------|---------|
-| Chrome | ✓ Full Support |
-| Firefox | ✓ Full Support |
-| Safari | ✓ Full Support |
-| Edge | ✓ Full Support |
-| IE 11 | ✗ Not Supported |
-
-## 📈 Use Cases
-
-### For Web Developers
-- Quick SEO audit before deployment
-- Client website analysis and reporting
-- Competitive analysis for SEO planning
-- On-page optimization verification
-
-### For SEO Specialists
-- Fast preliminary website assessment
-- Recommendation prioritization
-- Multi-site batch analysis
-- Technical SEO verification
-
-### For Content Managers
-- Meta tag completeness checking
-- Social media optimization verification
-- Content length adequacy assessment
-- Structural markup validation
-
-## 🚨 Limitations & Known Issues
-
-- Analysis requires direct website accessibility (some restrictive servers may block)
-- Very large websites may timeout (15-second limit)
-- JavaScript-rendered content not analyzed (static HTML only)
-- Scoring based on technical factors (doesn't measure content quality)
-- No historical tracking across multiple analyses
-
-## 🔄 Version History
-
-### v1.0 (Current)
-- ✅ Core SEO analysis functionality
-- ✅ Flexible URL input with automatic protocol handling
-- ✅ Comprehensive recommendations system with priority levels
-- ✅ Dark mode with system preference detection
-- ✅ Multi-tab interface for organized data presentation
-- ✅ JSON export functionality
-- ✅ Responsive mobile design
-- ✅ Professional UI with animations
-
-## 📝 Contributing
-
-Contributions are welcome! Please follow these guidelines:
-
-1. **Fork** the repository
-2. **Create** a feature branch: `git checkout -b feature/your-feature`
-3. **Commit** changes: `git commit -m 'Add your feature'`
-4. **Push** to branch: `git push origin feature/your-feature`
-5. **Submit** a Pull Request with description of changes
-
-### Areas for Contribution
-- Additional SEO metrics and scoring categories
-- Support for more structured data types (Microdata, RDFa)
-- Historical analysis tracking
-- API endpoint for programmatic access
-- Additional language support
-- Performance optimizations
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-### MIT License Summary
-- ✓ Commercial use
-- ✓ Modification
-- ✓ Distribution
-- ✓ Private use
-- ✗ Liability
-- ✗ Warranty
-
-## 🙏 Acknowledgments
-
-- **Font Awesome 6.4.0** - Icon library
-- **Google Fonts** - Poppins typeface
-- **PHP DOMDocument** - HTML parsing
-- Community feedback and suggestions
-
-## 🎓 Learn More
-
-- [SEO Best Practices](https://developers.google.com/search)
-- [Schema.org Documentation](https://schema.org/)
-- [Open Graph Protocol](https://ogp.me/)
-- [Twitter Card Documentation](https://developer.twitter.com/en/docs/twitter-for-websites/cards/overview/abouts-cards)
-
----
-
-⭐ If you find this tool helpful, please consider giving it a star on GitHub!
+MIT license; see [LICENSE](LICENSE).

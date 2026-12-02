@@ -1010,3 +1010,29 @@ pre::-webkit-scrollbar-thumb {
 [data-theme="dark"] pre::-webkit-scrollbar-thumb {
     background: var(--primary-color);
 }
+/* Audit evidence and editable previews share the existing card/theme system. */
+.audit-summary { margin: 1.5rem 0; }
+.audit-summary .card-body { overflow-wrap: anywhere; }
+.audit-summary p, .audit-summary li { line-height: 1.6; }
+.audit-summary ul { padding-left: 1.5rem; }
+.audit-note { font-size: .875rem; opacity: .85; margin: .75rem 0; }
+.findings-list { max-height: 32rem; overflow: auto; }
+.finding { padding: .85rem; margin: .5rem 0; border: 1px solid currentColor; border-radius: .5rem; }
+.finding summary, .audit-summary summary { cursor: pointer; font-weight: 600; }
+.finding code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.preview-grid label { display: block; font-weight: 600; margin: .5rem 0; }
+.preview-input { width: 100%; padding: .75rem; border: 1px solid #94a3b8; border-radius: .5rem; font: inherit; color: inherit; background: transparent; }
+.preview-grid textarea { resize: vertical; }
+.search-preview, .social-preview { margin-top: 1rem; padding: 1rem; border: 1px solid #94a3b8; border-radius: .75rem; }
+.search-preview-title { color: #2563eb; font-size: 1.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[data-theme="dark"] .search-preview-title { color: #93c5fd; }
+.search-preview p, .social-preview p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.preview-url { font-size: .875rem; overflow-wrap: anywhere; margin-bottom: .5rem; }
+.social-preview-title { font-weight: 600; margin-top: .75rem; }
+.social-image-placeholder { display: grid; place-items: center; min-height: 10rem; background: #334155; color: white; border-radius: .5rem; }
+.social-image-preview { width: 100%; aspect-ratio: 1.91; object-fit: cover; border-radius: .5rem; }
+.social-image-placeholder[hidden], .social-image-preview[hidden] { display: none; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #3b82f6; outline-offset: 3px; }
+@media (max-width: 700px) { .preview-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

@@ -1,442 +1,28 @@
 <?php
-// Normalize and validate URL input
-function normalizeURL($url) {
-    $url = trim($url);
-    
-    // If it looks like a domain without protocol, add https://
-    if (!preg_match("~^(?:f|ht)tps?://~i", $url)) {
-        // Simple validation - check if it looks like a domain
-        if (strpos($url, '.') !== false || $url === 'localhost') {
-            $url = "https://" . $url;
-        }
-    }
-    
-    return $url;
-}
+require_once __DIR__ . '/../lib/analyzer.php';
 
-// Enhanced SEO Analysis Function
 function fetchMetaTags($url) {
-    $url = normalizeURL($url);
-    
-    if (!filter_var($url, FILTER_VALIDATE_URL)) {
-        return ['error' => 'Invalid URL format. Please enter a valid domain (e.g., google.com, example.com)'];
+    try {
+        $url = normalizeURL($url);
+        $response = secureFetch($url);
+        $type = strtolower(explode(';', $response['headers']['content-type'][0] ?? '')[0]);
+        if (!in_array($type, ['text/html', 'application/xhtml+xml'], true)) throw new RuntimeException('The URL must return an HTML page.');
+        if ($response['body'] === '') throw new RuntimeException('The website returned an empty response.');
+        $robots = fetchRobots($response['url']);
+        $data = parsePage($response['body'], $response['url'], $response['status'], $response['headers'], $robots);
+        $data['original_url'] = $url;
+        $data['final_url'] = $response['url'];
+        $data['redirects'] = $response['redirects'];
+        return $data;
+    } catch (Throwable $error) {
+        return ['error' => $error instanceof RuntimeException ? $error->getMessage() : 'The website could not be analyzed.'];
     }
-
-    $context = stream_context_create([
-        'http' => ['timeout' => 15, 'follow_location' => true, 'max_redirects' => 5],
-        'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]
-    ]);
-    
-    $headers = @get_headers($url, 1, $context);
-    
-    if ($headers === false) {
-        return ['error' => 'Unable to reach the website. Please check if the URL is correct and the site is accessible.'];
-    }
-    
-    $statusCode = isset($headers[0]) ? $headers[0] : '';
-    if (strpos($statusCode, '200') === false && strpos($statusCode, '301') === false && strpos($statusCode, '302') === false) {
-        return ['error' => 'Website returned status: ' . $statusCode . '. Please check if the site is online.'];
-    }
-
-    $html = @file_get_contents($url, false, $context);
-    if ($html === false) {
-        return ['error' => 'Could not fetch website content. The site may be blocking automated access.'];
-    }
-
-    $doc = new DOMDocument();
-    libxml_use_internal_errors(true);
-    @$doc->loadHTML($html);
-    libxml_clear_errors();
-    
-    $metaTags = [];
-    $metaTags['original_url'] = $url;
-    
-    // Extract title
-    $titleElement = $doc->getElementsByTagName('title')->item(0);
-    $metaTags['title'] = $titleElement ? trim($titleElement->nodeValue) : '';
-    
-    // Extract all meta tags
-    $metas = $doc->getElementsByTagName('meta');
-    foreach ($metas as $meta) {
-        $name = $meta->getAttribute('name') ?: $meta->getAttribute('property');
-        if ($name) {
-            $metaTags[strtolower($name)] = $meta->getAttribute('content');
-        }
-    }
-    
-    // Extract all links
-    $links = $doc->getElementsByTagName('link');
-    foreach ($links as $link) {
-        $rel = $link->getAttribute('rel');
-        if ($rel) {
-            $metaTags['link_' . $rel] = $link->getAttribute('href');
-        }
-    }
-    
-    // Extract heading structure (H1-H6)
-    $h1s = $doc->getElementsByTagName('h1');
-    $h2s = $doc->getElementsByTagName('h2');
-    $h3s = $doc->getElementsByTagName('h3');
-    $h4s = $doc->getElementsByTagName('h4');
-    $h5s = $doc->getElementsByTagName('h5');
-    $h6s = $doc->getElementsByTagName('h6');
-    
-    $metaTags['h1_count'] = $h1s->length;
-    $metaTags['h2_count'] = $h2s->length;
-    $metaTags['h3_count'] = $h3s->length;
-    $metaTags['h4_count'] = $h4s->length;
-    $metaTags['h5_count'] = $h5s->length;
-    $metaTags['h6_count'] = $h6s->length;
-    
-    $h1Contents = [];
-    foreach ($h1s as $h1) {
-        $h1Contents[] = trim($h1->nodeValue);
-    }
-    $metaTags['h1_contents'] = $h1Contents;
-    
-    // Extract image data
-    $imgs = $doc->getElementsByTagName('img');
-    $metaTags['img_count'] = $imgs->length;
-    $metaTags['img_with_alt'] = 0;
-    $metaTags['img_with_title'] = 0;
-    $imageDetails = [];
-    
-    foreach ($imgs as $img) {
-        $alt = $img->getAttribute('alt');
-        $title = $img->getAttribute('title');
-        if (!empty($alt)) {
-            $metaTags['img_with_alt']++;
-        }
-        if (!empty($title)) {
-            $metaTags['img_with_title']++;
-        }
-        $imageDetails[] = [
-            'alt' => $alt,
-            'title' => $title,
-            'src' => $img->getAttribute('src')
-        ];
-    }
-    $metaTags['image_details'] = $imageDetails;
-    
-    // Extract link analysis
-    $allLinks = $doc->getElementsByTagName('a');
-    $metaTags['internal_links'] = 0;
-    $metaTags['external_links'] = 0;
-    $metaTags['nofollow_links'] = 0;
-    $metaTags['total_links'] = $allLinks->length;
-    
-    $urlHost = parse_url($url, PHP_URL_HOST);
-    foreach ($allLinks as $link) {
-        $href = $link->getAttribute('href');
-        $rel = $link->getAttribute('rel');
-        if (!empty($href)) {
-            if (strpos($href, 'http') === 0) {
-                $linkHost = parse_url($href, PHP_URL_HOST);
-                if ($linkHost === $urlHost) {
-                    $metaTags['internal_links']++;
-                } else {
-                    $metaTags['external_links']++;
-                }
-            } else {
-                $metaTags['internal_links']++;
-            }
-            if (strpos($rel, 'nofollow') !== false) {
-                $metaTags['nofollow_links']++;
-            }
-        }
-    }
-    
-    // Extract page content statistics
-    $body = $doc->getElementsByTagName('body')->item(0);
-    if ($body) {
-        $bodyText = $body->textContent;
-        $wordCount = str_word_count($bodyText);
-        $metaTags['word_count'] = $wordCount;
-    } else {
-        $metaTags['word_count'] = 0;
-    }
-    
-    // Extract structured data (JSON-LD, microdata, etc)
-    $scripts = $doc->getElementsByTagName('script');
-    $metaTags['structured_data'] = false;
-    $metaTags['json_ld_count'] = 0;
-    
-    foreach ($scripts as $script) {
-        if ($script->getAttribute('type') === 'application/ld+json') {
-            $metaTags['structured_data'] = true;
-            $metaTags['json_ld_count']++;
-        }
-    }
-    
-    // Check for meta refresh (bad practice)
-    $metaTags['has_meta_refresh'] = isset($metaTags['refresh']);
-    
-    // Check for important meta tags
-    $metaTags['has_viewport'] = isset($metaTags['viewport']);
-    $metaTags['has_charset'] = strpos($html, 'charset') !== false;
-    $metaTags['has_lang'] = $doc->documentElement->getAttribute('lang') !== '';
-    $metaTags['has_robots'] = isset($metaTags['robots']);
-    $metaTags['has_canonical'] = isset($metaTags['link_canonical']);
-    $metaTags['has_og_tags'] = isset($metaTags['og:title']) && isset($metaTags['og:description']);
-    $metaTags['has_twitter_card'] = isset($metaTags['twitter:card']);
-    
-    // Check for favicon
-    $metaTags['has_favicon'] = isset($metaTags['link_icon']) || isset($metaTags['link_shortcut icon']);
-    
-    // Check mobile-friendly meta tags
-    $metaTags['is_mobile_friendly'] = $metaTags['has_viewport'] && (!isset($metaTags['viewport']) || strpos($metaTags['viewport'], 'width=device-width') !== false);
-    
-    // Calculate SEO Score and get recommendations
-    $scoring = calculateSEOScore($metaTags);
-    $metaTags['seo_score'] = $scoring['score'];
-    $metaTags['score_details'] = $scoring['details'];
-    $metaTags['recommendations'] = $scoring['recommendations'];
-    
-    return $metaTags;
-}
-
-// Calculate SEO Score with detailed breakdown and recommendations
-function calculateSEOScore($metaTags) {
-    $score = 0;
-    $details = [];
-    $recommendations = [];
-    
-    // 1. Title optimization (15 points)
-    if (!empty($metaTags['title'])) {
-        $score += 10;
-        $details['title'] = ['points' => 10, 'status' => 'present'];
-        $titleLength = strlen($metaTags['title']);
-        if ($titleLength >= 30 && $titleLength <= 60) {
-            $score += 5;
-            $details['title_length'] = ['points' => 5, 'status' => 'optimal'];
-        } else {
-            $details['title_length'] = ['points' => 0, 'status' => 'suboptimal'];
-            $recommendations[] = [
-                'type' => 'title',
-                'title' => 'Title Length',
-                'message' => 'Your title is ' . ($titleLength > 60 ? 'too long' : 'too short') . ' (' . $titleLength . ' chars). Keep it between 30-60 characters for optimal display in search results.',
-                'priority' => 'high'
-            ];
-        }
-    } else {
-        $details['title'] = ['points' => 0, 'status' => 'missing'];
-        $recommendations[] = [
-            'type' => 'title',
-            'title' => 'Missing Title',
-            'message' => 'Add a unique, descriptive title tag (30-60 characters). This is one of the most important SEO elements.',
-            'priority' => 'critical'
-        ];
-    }
-    
-    // 2. Meta description (15 points)
-    if (!empty($metaTags['description'])) {
-        $score += 10;
-        $details['description'] = ['points' => 10, 'status' => 'present'];
-        $descLength = strlen($metaTags['description']);
-        if ($descLength >= 120 && $descLength <= 160) {
-            $score += 5;
-            $details['description_length'] = ['points' => 5, 'status' => 'optimal'];
-        } else {
-            $details['description_length'] = ['points' => 0, 'status' => 'suboptimal'];
-            $recommendations[] = [
-                'type' => 'description',
-                'title' => 'Description Length',
-                'message' => 'Your description is ' . ($descLength > 160 ? 'too long' : 'too short') . ' (' . $descLength . ' chars). Keep it between 120-160 characters.',
-                'priority' => 'high'
-            ];
-        }
-    } else {
-        $details['description'] = ['points' => 0, 'status' => 'missing'];
-        $recommendations[] = [
-            'type' => 'description',
-            'title' => 'Missing Meta Description',
-            'message' => 'Add a compelling meta description (120-160 characters) that summarizes your page content.',
-            'priority' => 'critical'
-        ];
-    }
-    
-    // 3. H1 tags (10 points)
-    if ($metaTags['h1_count'] == 1) {
-        $score += 10;
-        $details['h1'] = ['points' => 10, 'status' => 'optimal'];
-    } elseif ($metaTags['h1_count'] > 1) {
-        $score += 5;
-        $details['h1'] = ['points' => 5, 'status' => 'suboptimal'];
-        $recommendations[] = [
-            'type' => 'h1',
-            'title' => 'Multiple H1 Tags',
-            'message' => 'You have ' . $metaTags['h1_count'] . ' H1 tags. Use only one H1 per page for better semantic structure.',
-            'priority' => 'medium'
-        ];
-    } else {
-        $details['h1'] = ['points' => 0, 'status' => 'missing'];
-        $recommendations[] = [
-            'type' => 'h1',
-            'title' => 'Missing H1 Tag',
-            'message' => 'Add one H1 tag that describes the main topic of your page.',
-            'priority' => 'critical'
-        ];
-    }
-    
-    // 4. Open Graph tags (15 points)
-    $og_score = 0;
-    if (!empty($metaTags['og:title'])) $og_score += 5;
-    if (!empty($metaTags['og:description'])) $og_score += 5;
-    if (!empty($metaTags['og:image'])) $og_score += 5;
-    
-    $score += $og_score;
-    $details['og_tags'] = ['points' => $og_score, 'status' => $og_score == 15 ? 'complete' : ($og_score > 0 ? 'partial' : 'missing')];
-    
-    if ($og_score < 15) {
-        $recommendations[] = [
-            'type' => 'og_tags',
-            'title' => 'Open Graph Tags',
-            'message' => 'Complete your Open Graph tags (og:title, og:description, og:image) for better social media sharing with ' . ($og_score == 0 ? 'none' : ($og_score == 5 ? '1 tag' : '2 tags')) . ' found.',
-            'priority' => 'medium'
-        ];
-    }
-    
-    // 5. Twitter Card (5 points)
-    if (!empty($metaTags['twitter:card'])) {
-        $score += 5;
-        $details['twitter_card'] = ['points' => 5, 'status' => 'present'];
-    } else {
-        $details['twitter_card'] = ['points' => 0, 'status' => 'missing'];
-        $recommendations[] = [
-            'type' => 'twitter',
-            'title' => 'Twitter Card Missing',
-            'message' => 'Add Twitter Card meta tags for better sharing on Twitter/X.',
-            'priority' => 'low'
-        ];
-    }
-    
-    // 6. Canonical URL (10 points)
-    if ($metaTags['has_canonical']) {
-        $score += 10;
-        $details['canonical'] = ['points' => 10, 'status' => 'present'];
-    } else {
-        $details['canonical'] = ['points' => 0, 'status' => 'missing'];
-        $recommendations[] = [
-            'type' => 'canonical',
-            'title' => 'Missing Canonical URL',
-            'message' => 'Add a canonical URL to prevent duplicate content issues.',
-            'priority' => 'medium'
-        ];
-    }
-    
-    // 7. Mobile viewport (10 points)
-    if ($metaTags['has_viewport']) {
-        $score += 10;
-        $details['viewport'] = ['points' => 10, 'status' => 'present'];
-    } else {
-        $details['viewport'] = ['points' => 0, 'status' => 'missing'];
-        $recommendations[] = [
-            'type' => 'viewport',
-            'title' => 'Missing Viewport Meta Tag',
-            'message' => 'Add <meta name="viewport" content="width=device-width, initial-scale=1.0"> for mobile responsiveness.',
-            'priority' => 'critical'
-        ];
-    }
-    
-    // 8. Structured data (10 points)
-    if ($metaTags['structured_data']) {
-        $score += 10;
-        $details['structured_data'] = ['points' => 10, 'status' => 'present', 'count' => $metaTags['json_ld_count']];
-    } else {
-        $details['structured_data'] = ['points' => 0, 'status' => 'missing'];
-        $recommendations[] = [
-            'type' => 'structured_data',
-            'title' => 'Add Structured Data',
-            'message' => 'Implement JSON-LD structured data (schema.org) to help search engines better understand your content.',
-            'priority' => 'medium'
-        ];
-    }
-    
-    // 9. Image optimization (5 points)
-    if ($metaTags['img_count'] > 0) {
-        $altPercentage = ($metaTags['img_with_alt'] / $metaTags['img_count']) * 100;
-        if ($altPercentage >= 80) {
-            $score += 5;
-            $details['image_alt'] = ['points' => 5, 'status' => 'good', 'percentage' => $altPercentage];
-        } else {
-            $details['image_alt'] = ['points' => 0, 'status' => 'needs_work', 'percentage' => $altPercentage];
-            $recommendations[] = [
-                'type' => 'images',
-                'title' => 'Image Alt Text',
-                'message' => 'Only ' . round($altPercentage) . '% of your images have alt text. Add descriptive alt text to all images for better accessibility and SEO.',
-                'priority' => 'high'
-            ];
-        }
-    } else {
-        $details['image_alt'] = ['points' => 0, 'status' => 'na'];
-    }
-    
-    // 10. Robots meta tag (5 points)
-    if ($metaTags['has_robots']) {
-        $score += 5;
-        $details['robots'] = ['points' => 5, 'status' => 'present'];
-    } else {
-        $details['robots'] = ['points' => 0, 'status' => 'missing'];
-    }
-    
-    // Bonus points
-    if ($metaTags['has_charset']) {
-        $score += 2;
-    }
-    if ($metaTags['has_lang']) {
-        $score += 2;
-    }
-    if ($metaTags['has_favicon']) {
-        $score += 2;
-    }
-    
-    // Content analysis recommendations
-    if ($metaTags['word_count'] < 300) {
-        $recommendations[] = [
-            'type' => 'content',
-            'title' => 'Content Length',
-            'message' => 'Your page has only ' . $metaTags['word_count'] . ' words. Aim for at least 300-500 words for better search visibility.',
-            'priority' => 'medium'
-        ];
-    }
-    
-    if ($metaTags['h2_count'] == 0) {
-        $recommendations[] = [
-            'type' => 'structure',
-            'title' => 'Missing Subheadings',
-            'message' => 'Add H2 and H3 tags to structure your content and improve readability.',
-            'priority' => 'medium'
-        ];
-    }
-    
-    if ($metaTags['has_meta_refresh']) {
-        $recommendations[] = [
-            'type' => 'technical',
-            'title' => 'Meta Refresh Detected',
-            'message' => 'Avoid using meta refresh tags. Use redirects instead.',
-            'priority' => 'low'
-        ];
-    }
-    
-    // Sort recommendations by priority
-    usort($recommendations, function($a, $b) {
-        $priority = ['critical' => 1, 'high' => 2, 'medium' => 3, 'low' => 4];
-        return $priority[$a['priority']] - $priority[$b['priority']];
-    });
-    
-    $score = min($score, 100);
-    
-    return [
-        'score' => $score,
-        'details' => $details,
-        'recommendations' => $recommendations
-    ];
 }
 
 // Process form submission
 $metaData = [];
 $url = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['url'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['url']) && is_string($_POST['url'])) {
     $url = trim($_POST['url']);
     if (!empty($url)) {
         $metaData = fetchMetaTags($url);
@@ -504,7 +90,7 @@ function getScoringText($score) {
         <div class="search-section">
             <form id="metaForm" method="POST" class="search-form">
                 <div class="input-wrapper">
-                    <input type="text" name="url" id="url" placeholder="Enter website URL (e.g., google.com or https://example.com)" 
+                    <input type="text" name="url" id="url" aria-label="Website URL" autocomplete="url" inputmode="url" placeholder="Enter website URL (e.g., google.com or https://example.com)" 
                            value="<?php echo htmlspecialchars($url); ?>" required>
                     <button type="submit" class="search-btn">
                         <i class="fas fa-search"></i> Analyze
@@ -540,12 +126,14 @@ function getScoringText($score) {
                         </div>
                     </div>
 
+                    <?php require __DIR__ . '/../templates/report.php'; ?>
+
                     <!-- Recommendations Section -->
                     <?php if (!empty($metaData['recommendations']) && count($metaData['recommendations']) > 0): ?>
                     <div class="recommendations-section">
                         <div class="recommendations-header">
                             <h3><i class="fas fa-lightbulb"></i> SEO Recommendations</h3>
-                            <p><?php echo count($metaData['recommendations']); ?> issues found</p>
+                            <p><?php echo count($metaData['recommendations']); ?> suggestions</p>
                         </div>
                         <div class="recommendations-list">
                             <?php foreach ($metaData['recommendations'] as $rec): ?>
@@ -578,7 +166,7 @@ function getScoringText($score) {
                                 <div class="score-number"><?php echo $metaData['seo_score']; ?>/100</div>
                             </div>
                             <div class="score-info">
-                                <h3>SEO Health Score</h3>
+                                <h3>Page Audit Score</h3><p class="audit-note">Heuristic checklist score, not a ranking prediction. Social sharing is scored separately.</p>
                                 <p class="score-status <?php echo getScoringClass($metaData['seo_score']); ?>">
                                     <?php echo getScoringText($metaData['seo_score']); ?>
                                 </p>
@@ -692,7 +280,7 @@ function getScoringText($score) {
                                     <div class="card-body">
                                         <?php if ($metaData['has_canonical']): ?>
                                             <p class="value">
-                                                <a href="<?php echo htmlspecialchars($metaData['link_canonical']); ?>" target="_blank" class="url-link">
+                                                <a href="<?php echo htmlspecialchars($metaData['link_canonical']); ?>" target="_blank" rel="noopener noreferrer" class="url-link">
                                                     <?php echo htmlspecialchars($metaData['link_canonical']); ?>
                                                 </a>
                                             </p>
@@ -949,11 +537,11 @@ function getScoringText($score) {
                                                 </span>
                                                 <label>Canonical URL</label>
                                             </div>
-                                            <div class="check-item <?php echo $metaData['has_robots'] ? 'pass' : 'fail'; ?>">
+                                            <div class="check-item <?php echo $metaData['indexability']['status'] === 'eligible' ? 'pass' : 'fail'; ?>">
                                                 <span class="check-icon">
-                                                    <i class="fas <?php echo $metaData['has_robots'] ? 'fa-check' : 'fa-times'; ?>"></i>
+                                                    <i class="fas <?php echo $metaData['indexability']['status'] === 'eligible' ? 'fa-check' : 'fa-times'; ?>"></i>
                                                 </span>
-                                                <label>Robots Meta Tag</label>
+                                                <label>Indexing eligibility: <?php echo htmlspecialchars($metaData['indexability']['status']); ?></label>
                                             </div>
                                             <div class="check-item <?php echo $metaData['structured_data'] ? 'pass' : 'fail'; ?>">
                                                 <span class="check-icon">
@@ -1012,7 +600,7 @@ function getScoringText($score) {
                                         </button>
                                     </div>
                                     <div class="card-body">
-                                        <pre id="rawMeta"><?php echo htmlspecialchars(json_encode($metaData, JSON_PRETTY_PRINT)); ?></pre>
+                                        <pre id="rawMeta"><?php echo htmlspecialchars(json_encode($metaData, JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE)); ?></pre>
                                     </div>
                                 </div>
                             </div>
@@ -1031,7 +619,7 @@ function getScoringText($score) {
         </footer>
     </div>
     
-    <div id="toast"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
     
     <script src="/script.js"></script>
 </body>
